@@ -4,6 +4,10 @@ All notable changes, newest first. Dates are UTC.
 
 ## Unreleased
 
+## 0.28.6 · 2026-12-11
+
+- Defer sorting and laying out the atlas until it opens. Update only the rows whose selection changed. Extending a search checks the previous matches, and a catalogue number like M31 skips the download of Earth names.
+
 ## 0.28.5 · 2026-11-12
 
 **Calmer earthquakes, off by default** (owner: the earthquake circles looked "very meh" and made Earth "very noisy and messy"; glowing spots picked from three looks drawn with the week's real quakes)
