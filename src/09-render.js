@@ -1074,10 +1074,11 @@ const earthRows = [...Array(6)].map(() => { const r = mkEarthRow(null); r.b.hidd
 const EPICK_HEADS = { mountains:['Mountains', 'above the sea'], regions:['Deserts, ranges & regions', 'outline spans'], islands:['Islands', 'outline spans'], waters:['Seas & reefs', ''], wonders:['Built by people', ''], cities:['Cities', 'by people'] };
 const earthPicks = FLAGS.realEarth ? Object.entries(EPL.PICKS).filter(([, list]) => list.length).map(([k, list]) => { const head = mkHead(EPICK_HEADS[k][0], EPICK_HEADS[k][1]); head.dataset.k = 'earth'; return { head, rows:list.map(mkEarthRow) }; }) : [];
 const earthPickN = earthPicks.reduce((a, p) => a + p.rows.length, 0);
-function earthFill(q){
-  const res = q ? EPL.find(q) : [];
-  earthRows.forEach((r, i) => { const x = res[i]; r.set(x); r.b.hidden = !x; r.b.classList.remove('kb'); });
-  for (const p of earthPicks) for (const r of p.rows){ r.b.hidden = !!q; r.b.classList.remove('kb'); }
+function earthFill(q, catalogueOnly){
+  // A catalogue number on its own (M31, NGC 224) never needs the city and mountain file.
+  const res = q && !catalogueOnly ? EPL.find(q) : [];
+  earthRows.forEach((r, i) => { const x = res[i]; r.set(x); r.b.hidden = !x; });
+  if (ATL.cat === 'earth') for (const p of earthPicks) for (const r of p.rows) r.b.hidden = !!q;
   return res.length;
 }
 // (the names arrive after the first letters are typed: the search runs again)
@@ -1241,25 +1242,31 @@ function renderAtlas(){
   filterAtlas(searchEl.value, true);
   atlasMark(infoObj);
 }
-let kbRow = -1;
+let kbRow = -1, kbButton = null, markedButton = null;
 // keep a row in sight in the list's scroller (under the headings and the results line that stay at its top)
 function keepInView(b){
   const sc = atlasScroller(), sr = sc.getBoundingClientRect(), br = b.getBoundingClientRect(), top = sr.top + (parseFloat(getComputedStyle(b).scrollMarginTop) || 0);
   if (br.top < top || br.bottom > sr.bottom) b.scrollIntoView({ block:'nearest' });
 }
 function atlasMark(i){
-  let cur = null;
-  atlasRows.forEach(r => { const on = r.o.index === i; r.b.setAttribute('aria-selected', String(on)); if (on) cur = r; });
-  if (cur && !atlasEl.hidden && !cur.b.hidden && cur.b.isConnected) keepInView(cur.b);
+  const cur = atlasRows.find(r => r.o.index === i)?.b;
+  if (cur !== markedButton){
+    markedButton?.setAttribute('aria-selected', 'false');
+    cur?.setAttribute('aria-selected', 'true'); markedButton = cur;
+  }
+  if (cur && !atlasEl.hidden && !cur.hidden && cur.isConnected) keepInView(cur);
 }
 function visibleRows(){ return [...atlasList.querySelectorAll('.arow')].filter(b => !b.hidden).map(b => rowOfB.get(b)); }
 // the keyboard's row while a search is typed (arrow keys, Enter); none otherwise, so no row looks chosen but the object in view
-function setKb(k){
-  atlasRows.forEach(r => r.b.classList.remove('kb')); earthRows.forEach(r => r.b.classList.remove('kb')); earthPicks.forEach(p => p.rows.forEach(r => r.b.classList.remove('kb')));
-  if (k < 0){ kbRow = -1; return; }
-  const vis = visibleRows();
-  kbRow = vis.length ? clamp(k, 0, vis.length - 1) : -1;
-  if (kbRow >= 0){ vis[kbRow].b.classList.add('kb'); keepInView(vis[kbRow].b); }
+function setKb(k, vis = k < 0 ? [] : visibleRows()){
+  kbRow = k >= 0 && vis.length ? clamp(k, 0, vis.length - 1) : -1;
+  const next = kbRow < 0 ? null : vis[kbRow].b;
+  if (next !== kbButton){
+    kbButton?.classList.remove('kb');
+    kbButton = next;
+    next?.classList.add('kb');
+  }
+  if (next && !atlasEl.hidden) keepInView(next);
 }
 // one column that scrolls (.flow), or the controls beside or above the list: a phone held upright always flows; elsewhere it flows only when the
 // list would be squeezed (narrower than 30 characters or 240 px, or under 6 rows tall) or the controls would not fit their pane. Measured when the
@@ -1274,12 +1281,13 @@ addEventListener('resize', fitTopSearch); requestAnimationFrame(fitTopSearch);
 const ATLAS_UP_MQ = matchMedia('(max-width:680px) and (min-height:521px)');
 function fitAtlas(){
   if (atlasEl.hidden) return;
+  // Pick the phone layout before measuring the search box so all the rows only lay out once.
+  const was = atlasFlow(), upright = ATLAS_UP_MQ.matches;
+  atlasEl.classList.toggle('flow', upright);
   // (the phone's search box says "search the universe" when that fits, "search" with big menu text)
   const fs = parseFloat(getComputedStyle(atlasSearch).fontSize) || 12;
   atlasSearch.placeholder = searchHint(atlasSearch, fs);
-  const was = atlasFlow();
-  if (ATLAS_UP_MQ.matches){ atlasEl.classList.add('flow'); if (!was) atlasTop(); return; }
-  atlasEl.classList.remove('flow');
+  if (upright){ if (!was) atlasTop(); return; }
   const vr = atlasList.querySelector('.arow:not([hidden])'), l = atlasList.getBoundingClientRect(), row = (vr && vr.getBoundingClientRect().height) || 28;
   const ch = 0.6*(parseFloat(getComputedStyle(atlasRows[0].b).fontSize) || 14);   // (the width of a character in a row)
   const flow = l.width < Math.max(240, 30*ch) || l.height < 6*row || toolsEl.scrollHeight > toolsEl.clientHeight + 1;
@@ -1290,13 +1298,14 @@ addEventListener('resize', () => { if (!atlasEl.hidden){ fitAtlas(); fitSeenBar(
 // the results line's height: in .flow the headings stick just under it
 new ResizeObserver(() => { atlasEl.style.setProperty('--rh', $('#atlasResult').offsetHeight + 'px'); }).observe($('#atlasResult'));
 function toggleAtlas(on){
+  if (on) renderAtlas();   // Refresh moving objects before showing the list to avoid laying it out twice.
   atlasEl.hidden = !on; document.body.classList.toggle('atlas-open', on); $('#btnAtlas').setAttribute('aria-expanded', String(on));   // (the scale bar hides while it is open)
   if (on && document.body.classList.contains('lad-open')) setLadOpen(false);   // (on a phone the ladder folds away)
-  if (on){ fitAtlas(); renderAtlas(); fitSeenBar();   // (distances are measured again each time it opens: things move)
+  if (on){ fitAtlas(); fitSeenBar();
     // (it opens with the controls in sight in .flow; beside or above the list, the list centres the object in view)
     const cur = atlasRows.find(r => r.o.index === infoObj);
     if (atlasFlow() || searchEl.value) atlasTop(); else if (cur && !cur.b.hidden) cur.b.scrollIntoView({ block:'center' }); }
-  else { atlasRows.forEach(r => r.b.classList.remove('kb')); kbRow = -1; if (!trayEl.hidden) setBadgeTray(false); }
+  else { setKb(-1); if (!trayEl.hidden) setBadgeTray(false); }
 }
 // show the rows that match (the search, or the kind and "not seen yet"); the headings with none hide. keep: a new render, not a new search
 function filterAtlas(q, keep){
@@ -1304,15 +1313,17 @@ function filterAtlas(q, keep){
   if (atlasMoved){ atlasList.append(...atlasOrder); atlasMoved = false; }
   // (rank 0: every catalogue number searched for is the place's own, in its aka; a search without one ranks every row 0)
   atlasRows.forEach(r => { r.rank = t && !t.codes.every(c => r.own.has(c)) ? 1 : 0;
-    r.b.hidden = t ? !(t.codes.every(c => r.codes.has(c)) && t.words.every(w => r.text.includes(w))) : !r.shown; });
+    const hide = t ? !(t.codes.every(c => r.codes.has(c)) && t.words.every(w => r.text.includes(w))) : !r.shown;
+    if (r.b.hidden !== hide) r.b.hidden = hide; });
   if (t && t.codes.length) rankRows();
   // (places on Earth go first when no name in the atlas starts with the words typed: "paris" lists Paris before anything with "paris" in its notes)
-  if (earthFill(q) && !t.codes.length){ const starts = r => !r.b.hidden && (r.o.name.toLowerCase().replace(/^the /, '').startsWith(q) || (r.o.label || '').toLowerCase().startsWith(q));
+  if (earthFill(q, t && t.codes.length && !t.words.length) && !t.codes.length){ const starts = r => !r.b.hidden && (r.o.name.toLowerCase().replace(/^the /, '').startsWith(q) || (r.o.label || '').toLowerCase().startsWith(q));
     if (!atlasRows.some(starts)){ atlasList.prepend(earthHead, ...earthRows.map(r => r.b)); atlasMoved = true; } }
   atlasRows.forEach(r => { const c = r.branch && !r.par.b.hidden; r.b.classList.toggle('child', c); r.b.classList.toggle('grand', c && !!r.deep); });
   atlasList.querySelectorAll('.agroup').forEach(h => { let x = h.nextElementSibling, any = false; while (x && !x.classList.contains('agroup')){ if (x.classList.contains('arow') && !x.hidden) any = true; x = x.nextElementSibling; } h.hidden = !any; });
   atlasCountNow(q);
-  setKb(q ? Math.max(0, visibleRows().findIndex(r => !r.rank)) : -1);
+  const vis = q ? visibleRows() : [];
+  setKb(q ? Math.max(0, vis.findIndex(r => !r.rank)) : -1, vis);
   // (in .flow a search shows its results at the top, above the keyboard: the controls scroll away)
   if (q && !keep && atlasFlow()) atlasBody.scrollTop = toolsEl.offsetHeight;
 }
@@ -1381,17 +1392,17 @@ function setBadgeTray(on, focus){
 }
 seenBtn.addEventListener('click', () => setBadgeTray(trayEl.hidden, !trayEl.hidden));
 $('#badgeTrayClose').addEventListener('click', () => setBadgeTray(false, true));
-renderAtlas();
+// Restore saved choices now. Sort and lay out the list when it opens.
+syncAtlasTools();
 function onSearchInput(e){
   const v = e.target.value; if (e.target === searchEl) atlasSearch.value = v; else searchEl.value = v;
   if (atlasEl.hidden) toggleAtlas(true);
   filterAtlas(v);
 }
 function onSearchKey(e){
-  const vis = visibleRows();
   if (e.key === 'ArrowDown'){ e.preventDefault(); setKb(kbRow + 1); }
   else if (e.key === 'ArrowUp'){ e.preventDefault(); setKb(Math.max(0, kbRow - 1)); }
-  else if (e.key === 'Enter'){ const r = vis[kbRow >= 0 ? kbRow : 0]; if (r) r.go ? r.go() : goTo(r.o.index); }
+  else if (e.key === 'Enter'){ const r = kbButton ? rowOfB.get(kbButton) : visibleRows()[0]; if (r) r.go ? r.go() : goTo(r.o.index); }
   else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeAtlas(); }   // (Esc in the search box closes the search, never lets go of the object)
 }
 // empty both search boxes (after a pick, or when the search closes), and give the keys back to the page

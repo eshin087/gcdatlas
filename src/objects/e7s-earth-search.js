@@ -19,6 +19,9 @@ const EPL = (() => {
   }
   // how big a place is, for the ranking: people, height or size
   const big = r => r[1] === 'c' || r[1] === 'C' ? Math.log10(r[4]) + (r[1] === 'C' ? 1.2 : 0) : r[1] === 'm' ? 3 + r[4]/1500 : 3.5 + Math.log10(r[4])*0.8;
+  // Adding letters can only narrow the previous matches. Keep their indices in source order, before
+  // ranking or limiting the list. Editing earlier letters or backspacing starts from the full list.
+  let previous = '', matches = [];
   // up to n places whose name (or country) has a word starting with each word typed, the best first: the whole name typed, then names that
   // start with it, then the biggest (Paris before Paris, Texas)
   function find(q, n = 6){
@@ -28,9 +31,15 @@ const EPL = (() => {
     // (the famous places with their own layers first, by their names and other names, also before the list is in: e9p-earth-places.js)
     const out = []; for (const f of findHooks) out.push(...f(words, qq, hit));
     if (!names){ load(); return out.sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]); }
-    for (let i=0;i<names.length;i++){
+    const candidates = previous && qq.startsWith(previous) ? matches : null;
+    previous = qq; matches = [];
+    const tests = words.map(w => [w, ' ' + w, '-' + w, '(' + w]);
+    const has = (s, t) => s.startsWith(t[0]) || s.includes(t[1]) || s.includes(t[2]) || s.includes(t[3]);
+    for (let j=0;j<(candidates ? candidates.length : names.length);j++){
+      const i = candidates ? candidates[j] : j;
       const nm = names[i], r = data.p[i], c = r[5] ? ctry[r[5]] || '' : '';
-      if (!words.every(w => hit(nm, w) || (c && hit(c, w)))) continue;
+      if (!tests.every(t => has(nm, t) || (c && has(c, t)))) continue;
+      matches.push(i);
       out.push([(nm === qq ? 100 : nm.startsWith(qq) ? 40 : 0) + big(r), r]);
     }
     out.sort((a, b) => b[0] - a[0]);

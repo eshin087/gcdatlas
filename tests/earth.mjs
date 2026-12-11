@@ -104,8 +104,20 @@ try {
     errors.push(...pe); await browser.close(); }
   // ---- a phone, near the pole, then away
   { const { browser, page, errors:pe } = await openPage({ phone:true, url:URL0 });
+    await page.tap('#btnAtlas'); await page.fill('#atlasSearch', 'M31');
+    if (await page.evaluate(() => __cosmos.epl.state !== 0)) errors.push('a catalogue number fetched the Earth names');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => window.__cosmos.epl.load());
     await until(page, () => window.__cosmos.epl.state === 2, null, 30, 'the names');
+    // A longer prefix must be able to find a match outside the first six. Backspace, replace,
+    // accent folding and country qualifiers all keep the same ranking as a fresh search.
+    const changed = await page.evaluate(() => {
+      const find = q => JSON.stringify(__cosmos.epl.find(q));
+      const queries = ['pa','par','pari','paris','par','paris, f','paris, france','sã','são p','sao paulo','tok','toky','tokyo','to'];
+      const fresh = queries.map(q => { find('zzzzzz'); return find(q); });
+      return queries.filter((q, i) => find(q) !== fresh[i]);
+    });
+    if (changed.length) errors.push('typing changed Earth name ranking: ' + changed.join(', '));
     const where = await go(page, 'murmansk');
     await until(page, () => window.__cosmos.egr.ready, null, 120, 'the ground at ' + where);
     // (the tile under the camera: in once the ground's own tiles are in)

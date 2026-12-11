@@ -5,6 +5,10 @@
      numbers with units. The newest version comes first and opens by itself; its number must match package.json (tests/smoke.mjs checks it).
      Every detail stays in docs/CHANGELOG.md, which the panel links to. -->
 
+## 0.28.6 · 11 Dec 2026 · Faster searches
+- As you type a place name, the atlas narrows the matches from your last search.
+- Looking up a catalogue number like M31 skips the download of place names on Earth.
+
 ## 0.28.5 · 12 Nov 2026 · Calmer earthquakes
 - Earthquakes and fires on Earth are off unless you turn them on (settings, show).
 - Turned on, each quake is a glowing spot instead of a ring, only from magnitude 3.5, bigger for bigger quakes.
